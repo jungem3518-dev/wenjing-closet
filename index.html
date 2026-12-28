@@ -31,6 +31,7 @@ nav button{border:0;font-size:14px}
 .tags button{white-space:nowrap}
 .active{background:#705645;color:white}
 .placeholder{height:150px;background:#eee6db;display:grid;place-items:center;border-radius:10px;color:#907c6c}
+nav{z-index:10} nav button{padding:8px 3px}.stage{position:relative;width:min(100%,320px);aspect-ratio:1/2;margin:12px auto;background:#eee6db;overflow:hidden;touch-action:none;border-radius:12px}.stage .bodymodel{width:100%;height:100%;object-fit:contain;pointer-events:none}.stage .layer{position:absolute;object-fit:contain;transform:translate(-50%,-50%);touch-action:none;cursor:move}.stage .chosen{outline:2px dashed #9a7155}.tryrow{display:flex;gap:8px;flex-wrap:wrap}.tryrow button{flex:1} .stage img{user-select:none;-webkit-user-drag:none}
 </style>
 </head>
 <body>
@@ -44,6 +45,7 @@ nav button{border:0;font-size:14px}
 <button onclick="show('home')">⌂<br>首页</button>
 <button onclick="show('closet')">▤<br>衣橱</button>
 <button onclick="show('look')">✧<br>搭配</button>
+<button onclick="show('tryon')">♙<br>试衣</button>
 <button onclick="show('favorites')">♡<br>收藏</button>
 <button onclick="show('profile')">◎<br>我的</button>
 </nav>
@@ -68,6 +70,7 @@ function esc(s){
 return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 }
 function show(page){
+if(page==='tryon'){renderTry();return}
 if(page==='home'){
 app.innerHTML=`<div class="hero"><small>TODAY'S STYLE</small><h2>今天想穿什么？</h2><p>通勤 · 约会 · 旅行 · 日常</p><button class="primary" onclick="show('closet')">开始搭配 →</button></div><div class="grid"><div class="card"><h2>${items.length}</h2>衣橱单品</div><div class="card"><h2>${favorites.length}</h2>收藏搭配</div></div>`;
 }
@@ -77,7 +80,7 @@ document.getElementById('tags').innerHTML=['全部',...categories].map(c=>`<butt
 renderItems();
 }
 if(page==='look'){
-app.innerHTML=`<h2>穿搭工作台</h2><p>已选择 ${selected.length} 件单品</p><button onclick="show('closet')">＋ 添加单品</button><button onclick="selected=[];show('look')">清空</button><div class="grid">${items.filter(i=>selected.includes(i.id)).map(i=>card(i,true)).join('')}</div><input id="lookName" placeholder="搭配名称，例如武汉跨年"><button class="primary" onclick="saveLook()">♡ 收藏这套搭配</button>`;
+app.innerHTML=`<h2>穿搭工作台</h2><p>已选择 ${selected.length} 件单品</p><button onclick="show('closet')">＋ 添加单品</button><button onclick="selected=[];show('look')">清空</button><div class="grid">${items.filter(i=>selected.includes(i.id)).map(i=>card(i,true)).join('')}</div><input id="lookName" placeholder="搭配名称，例如武汉跨年"><button class="primary" onclick="saveLook()">♡ 收藏这套搭配</button><button onclick="show('tryon')">查看上身预览</button>`;
 }
 if(page==='favorites'){
 app.innerHTML='<h2>我的穿搭收藏</h2>'+favorites.map((f,n)=>`<div class="card"><h3>${esc(f.name)}</h3><div class="grid">${items.filter(i=>f.ids.includes(i.id)).map(i=>card(i,false,false)).join('')}</div><button onclick="favorites.splice(${n},1);save();show('favorites')">删除收藏</button></div>`).join('');
@@ -164,6 +167,20 @@ selected=[];
 save();show('home');
 }catch(e){alert('无法读取备份文件')}
 }
+
+let model=load('closetBodyModel',''), layers={}, focus=null;
+function renderTry(){
+let chosen=items.filter(i=>selected.includes(i.id)&&i.photo);
+app.innerHTML=`<h2>我的虚拟试衣间</h2><div class="card"><p>导入正面人体模型（仅保存在本机）</p><input type="file" accept="image/*" onchange="setModel(this)"><button onclick="clearModel()">移除模型</button><div class="stage" id="stage">${model?`<img class="bodymodel" src="${esc(model)}">`:'<p style="text-align:center">请导入正面模型</p>'}</div><div class="tryrow"><button onclick="show('closet')">选择衣服</button><button onclick="layers={};renderTry()">重置位置</button></div><p>点击衣物后拖动调整位置，使用滑块调整大小及透明度。</p><div id="adjust"></div><div class="grid">${chosen.map(i=>`<div class="card"><img src="${esc(i.photo)}"><p>${esc(i.name)}</p><button onclick="focus='${i.id}';renderTry()">调整</button><button onclick="selected=selected.filter(x=>x!=='${i.id}');renderTry()">移除</button></div>`).join('')}</div><p>这是二维照片叠加预览，不是AI换衣；原图背景及衣服版型不会自动处理。</p></div>`;
+let stage=document.getElementById('stage');
+let order=['裤子','裙子','上衣','外套','鞋子','腰带','围巾','项链','耳饰','包包'];
+chosen.sort((a,b)=>order.indexOf(a.cat)-order.indexOf(b.cat));
+for(let i of chosen){let presets={'裤子':[50,65,53],'裙子':[50,60,58],'上衣':[50,35,58],'外套':[50,39,70],'鞋子':[50,92,40],'腰带':[50,48,42],'围巾':[50,27,40],'项链':[50,25,23],'耳饰':[50,15,25],'包包':[75,52,35]};let d=layers[i.id]||(layers[i.id]={p:presets[i.cat]||[50,40,40],opacity:0.85});let el=document.createElement('img');el.src=i.photo;el.className='layer'+(focus===i.id?' chosen':'');el.style.left=d.p[0]+'%';el.style.top=d.p[1]+'%';el.style.width=d.p[2]+'%';el.style.opacity=d.opacity;stage.append(el);el.onpointerdown=e=>{focus=i.id;el.setPointerCapture(e.pointerId);let r=stage.getBoundingClientRect(),x=e.clientX,y=e.clientY,ox=d.p[0],oy=d.p[1];el.onpointermove=m=>{d.p[0]=Math.max(0,Math.min(100,ox+(m.clientX-x)/r.width*100));d.p[1]=Math.max(0,Math.min(100,oy+(m.clientY-y)/r.height*100));el.style.left=d.p[0]+'%';el.style.top=d.p[1]+'%'};el.onpointerup=()=>renderTry();el.onpointercancel=()=>renderTry()};}
+if(focus&&layers[focus]&&chosen.some(i=>i.id===focus)){let d=layers[focus];document.getElementById('adjust').innerHTML=`<label>大小</label><input type="range" min="8" max="120" value="${d.p[2]}" onchange="layers[focus].p[2]=+this.value;renderTry()"><label>透明度</label><input type="range" min="0.15" max="1" step="0.05" value="${d.opacity}" onchange="layers[focus].opacity=+this.value;renderTry()">`;}
+}
+async function setModel(input){if(!input.files[0])return;try{let next=await compress(input.files[0]);localStorage.setItem('closetBodyModel',JSON.stringify(next));model=next;renderTry()}catch(e){alert('无法保存模型，请检查图片或存储空间')}}
+function clearModel(){localStorage.removeItem('closetBodyModel');model='';renderTry()}
+
 show('home');
 </script>
 </body>
